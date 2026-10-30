@@ -8,18 +8,18 @@ const RunningTimer = z
     id: Uuid,
     started_at: z.string(),
     note: z.string().nullable(),
-    job: z.object({ id: Uuid, title: z.string(), customer: z.object({ id: Uuid, name: z.string() }) }),
+    project: z.object({ id: Uuid, title: z.string(), customer: z.object({ id: Uuid, name: z.string() }) }),
   })
   .openapi('RunningTimer');
 
 const StoppedEntry = z
-  .object({ id: Uuid, job_id: Uuid, hours: z.number(), started_at: z.string(), ended_at: z.string() })
+  .object({ id: Uuid, project_id: Uuid, hours: z.number(), started_at: z.string(), ended_at: z.string() })
   .openapi('StoppedEntry');
 
 const Overview = z
   .object({
     timer: RunningTimer.nullable(),
-    open_jobs: z.number(),
+    open_projects: z.number(),
     open_quotes: z.number().openapi({ description: 'Verstuurd, nog geen antwoord' }),
     unpaid_invoices: z.number(),
     unpaid_amount: z.number(),
@@ -30,7 +30,7 @@ const Overview = z
 async function runningTimer(db: Db, tenantId: string, userId: string) {
   const { data, error } = await db
     .from('time_entries')
-    .select('id, started_at, note, job:jobs(id, title, customer:customers(id, name))')
+    .select('id, started_at, note, project:projects(id, title, customer:customers(id, name))')
     .eq('tenant_id', tenantId)
     .eq('user_id', userId)
     .is('hours', null)
@@ -68,13 +68,22 @@ export function registerWork(app: App) {
       path: '/tenants/{tenantId}/timer/start',
       summary: 'Aan het werk: start de timer (een lopende timer stopt eerst)',
       security: [{ bearer: [] }],
-      request: { params: TenantParams, body: body(z.object({ job_id: Uuid, note: z.string().optional() })) },
+      request: { params: TenantParams, body: body(z.object({ project_id: Uuid, note: z.string().optional(), project_task_id: Uuid.optional() })) },
       responses: { 201: json(RunningTimer, 'Timer loopt'), ...errors, ...notFound, ...conflict },
     }),
     async (c) => {
       const { tenantId } = c.req.valid('param');
-      const { job_id, note } = c.req.valid('json');
-      const { error } = await c.var.db.rpc('start_timer', { p_tenant: tenantId, p_job: job_id, p_note: note ?? null });
+      const { project_id, note, project_task_id } = c.req.valid('json');
+      let taskId = project_task_id;
+      if (!taskId) {
+        const firstTask = await c.var.db.from('project_tasks').select('id').eq('tenant_id', tenantId)
+          .eq('job_id', project_id).eq('kind', 'arbeid').order('position').limit(1).maybeSingle();
+        if (firstTask.error) dbError(firstTask.error);
+        taskId = firstTask.data?.id;
+      }
+      const { error } = await c.var.db.rpc('start_timer', {
+        p_tenant: tenantId, p_job: project_id, p_note: note ?? null, p_job_line: taskId ?? null,
+      });
       if (error) dbError(error);
       return c.json((await runningTimer(c.var.db, tenantId, c.var.userId))!, 201);
     },
@@ -91,10 +100,12 @@ export function registerWork(app: App) {
     }),
     async (c) => {
       const { tenantId } = c.req.valid('param');
-      const { data, error } = await c.var.db.rpc('stop_timer', { p_tenant: tenantId }).single<z.infer<typeof StoppedEntry>>();
+      const { data, error } = await c.var.db.rpc('stop_timer', { p_tenant: tenantId }).single<{
+        id: string; job_id: string; hours: number; started_at: string; ended_at: string;
+      }>();
       if (error) dbError(error);
       const { id, job_id, hours, started_at, ended_at } = data;
-      return c.json({ id, job_id, hours, started_at, ended_at }, 200);
+      return c.json({ id, project_id: job_id, hours, started_at, ended_at }, 200);
     },
   );
 
@@ -113,7 +124,7 @@ export function registerWork(app: App) {
       const count = { count: 'exact' as const, head: true };
       const [timer, jobs, quotes, unpaid, hours] = await Promise.all([
         runningTimer(db, tenantId, c.var.userId),
-        db.from('jobs').select('id', count).eq('tenant_id', tenantId).in('status', ['gepland', 'bezig', 'opgeleverd']),
+        db.from('projects').select('id', count).eq('tenant_id', tenantId).in('status', ['gepland', 'bezig', 'opgeleverd']),
         db.from('quotes').select('id', count).eq('tenant_id', tenantId).eq('status', 'verzonden'),
         db.from('invoices').select('total_incl, payments(amount)').eq('tenant_id', tenantId).in('status', ['definitief', 'vervallen']),
         db.from('time_entries').select('hours').eq('tenant_id', tenantId).eq('user_id', c.var.userId).gte('work_date', weekStart()),
@@ -123,7 +134,7 @@ export function registerWork(app: App) {
       return c.json(
         {
           timer,
-          open_jobs: jobs.count ?? 0,
+          open_projects: jobs.count ?? 0,
           open_quotes: quotes.count ?? 0,
           unpaid_invoices: open.length,
           unpaid_amount: round2(open.reduce((s, i) => s + i.total_incl - i.payments.reduce((p, x) => p + x.amount, 0), 0)),

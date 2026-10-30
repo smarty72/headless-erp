@@ -42,7 +42,7 @@ const CustomerUpdate = NewCustomer.partial()
 const Summary = z.object({ id: Uuid, number: z.string().nullable(), status: z.string(), created_at: z.string() });
 const CustomerDetail = Customer.extend({
   quotes: z.array(Summary.extend({ title: z.string().nullable() })),
-  jobs: z.array(Summary.omit({ number: true }).extend({ title: z.string() })),
+  projects: z.array(Summary.omit({ number: true }).extend({ title: z.string() })),
   invoices: z.array(Summary.extend({ total_incl: z.number().nullable() })),
 }).openapi('CustomerDetail');
 
@@ -103,13 +103,13 @@ export function registerCustomers(app: App) {
       const { data, error } = await c.var.db
         .from('customers')
         .select(
-          `${COLUMNS}, quotes(id, number, title, status, created_at), jobs(id, title, status, created_at),
+          `${COLUMNS}, quotes(id, number, title, status, created_at), projects(id, title, status, created_at),
            invoices(id, number, status, total_incl, created_at)`,
         )
         .eq('tenant_id', tenantId)
         .eq('id', customerId)
         .order('created_at', { referencedTable: 'quotes', ascending: false })
-        .order('created_at', { referencedTable: 'jobs', ascending: false })
+        .order('created_at', { referencedTable: 'projects', ascending: false })
         .order('created_at', { referencedTable: 'invoices', ascending: false })
         .single();
       if (error) dbError(error);

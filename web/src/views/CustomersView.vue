@@ -7,7 +7,6 @@ import { addressLine } from '../lib/format';
 import PageHeader from '../components/PageHeader.vue';
 import ErrorAlert from '../components/ErrorAlert.vue';
 import EmptyState from '../components/EmptyState.vue';
-import Fab from '../components/Fab.vue';
 
 const customers = ref<Customer[]>([]);
 const search = ref('');
@@ -33,7 +32,7 @@ const filtered = computed(() => {
 <template>
   <main class="mx-auto flex min-h-dvh max-w-3xl flex-col px-4 pt-4 pb-28 sm:px-6 sm:pt-8">
     <PageHeader title="Klanten" :subtitle="`${customers.length} klanten`" />
-    <label v-if="customers.length > 5" class="input input-lg mb-4 w-full">
+    <label v-if="customers.length > 5" class="input mb-4 w-full">
       <Search class="size-5 opacity-50" />
       <input v-model="search" type="search" placeholder="Zoek op naam, plaats of telefoon" />
     </label>
@@ -54,6 +53,5 @@ const filtered = computed(() => {
     </ul>
     <EmptyState v-else :icon="Users" :title="search ? 'Niemand gevonden' : 'Nog geen klanten'" :text="search ? undefined : 'Voeg je eerste klant toe. Dat kan ook direct vanuit een offerte.'" />
 
-    <Fab to="/klanten/nieuw" label="Klant" />
   </main>
 </template>

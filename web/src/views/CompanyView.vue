@@ -9,8 +9,8 @@ import AppLogo from '../components/AppLogo.vue';
 
 // Bedrijfsgegevens: alles wat op offertes en facturen komt.
 const form = reactive({
-  name: '', contact_name: '', email: '', phone: '', street: '', postal_code: '', city: '',
-  kvk_number: '', vat_number: '', iban: '', payment_days: 14,
+  name: '', email: '', phone: '', street: '', postal_code: '', city: '',
+  kvk_number: '', vat_number: '', iban: '',
 });
 const saving = ref(false);
 const saved = ref(false);
@@ -21,10 +21,9 @@ onMounted(async () => {
     const t = await loadCurrentTenant();
     if (!t) return;
     Object.assign(form, {
-      name: t.name, contact_name: t.contact_name ?? '', email: t.email ?? '', phone: t.phone ?? '',
+      name: t.name, email: t.email ?? '', phone: t.phone ?? '',
       street: t.address?.street ?? '', postal_code: t.address?.postal_code ?? '', city: t.address?.city ?? '',
       kvk_number: t.kvk_number ?? '', vat_number: t.vat_number ?? '', iban: t.iban ?? '',
-      payment_days: Number(t.settings.payment_days ?? 14),
     });
   } catch (e) {
     error.value = (e as Error).message;
@@ -42,10 +41,9 @@ async function save() {
     const t = await api<TenantDetails>(`/tenants/${state.tenant!.id}`, {
       method: 'PATCH',
       json: {
-        name: form.name.trim(), contact_name: blank(form.contact_name), email: blank(form.email), phone: blank(form.phone),
+        name: form.name.trim(), email: blank(form.email), phone: blank(form.phone),
         address: Object.values(address).some(Boolean) ? address : null,
         kvk_number: blank(form.kvk_number), vat_number: blank(form.vat_number), iban: blank(form.iban)?.replace(/\s/g, '').toUpperCase() ?? null,
-        payment_days: form.payment_days,
       },
     });
     setCurrentTenant(t);
@@ -90,31 +88,24 @@ async function uploadLogo(event: Event) {
         <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" class="hidden" @change="uploadLogo" />
       </label>
 
-      <label class="floating-label"><span>Bedrijfsnaam *</span><input v-model="form.name" class="input input-lg w-full" placeholder="Bedrijfsnaam *" required /></label>
-      <label class="floating-label"><span>Jouw naam</span><input v-model="form.contact_name" class="input input-lg w-full" placeholder="Jouw naam" /></label>
+      <label class="floating-label"><span>Bedrijfsnaam *</span><input v-model="form.name" class="input w-full" placeholder="Bedrijfsnaam *" required /></label>
       <div class="grid gap-4 sm:grid-cols-2">
-        <label class="floating-label"><span>E-mail</span><input v-model="form.email" type="email" class="input input-lg w-full" placeholder="E-mail" /></label>
-        <label class="floating-label"><span>Telefoon</span><input v-model="form.phone" type="tel" class="input input-lg w-full" placeholder="Telefoon" /></label>
+        <label class="floating-label"><span>E-mail</span><input v-model="form.email" type="email" class="input w-full" placeholder="E-mail" /></label>
+        <label class="floating-label"><span>Telefoon</span><input v-model="form.phone" type="tel" class="input w-full" placeholder="Telefoon" /></label>
       </div>
-      <label class="floating-label"><span>Straat en huisnummer</span><input v-model="form.street" class="input input-lg w-full" placeholder="Straat en huisnummer" /></label>
+      <label class="floating-label"><span>Straat en huisnummer</span><input v-model="form.street" class="input w-full" placeholder="Straat en huisnummer" /></label>
       <div class="grid grid-cols-[2fr_3fr] gap-4">
-        <label class="floating-label"><span>Postcode</span><input v-model="form.postal_code" class="input input-lg w-full uppercase" placeholder="Postcode" /></label>
-        <label class="floating-label"><span>Plaats</span><input v-model="form.city" class="input input-lg w-full" placeholder="Plaats" /></label>
+        <label class="floating-label"><span>Postcode</span><input v-model="form.postal_code" class="input w-full uppercase" placeholder="Postcode" /></label>
+        <label class="floating-label"><span>Plaats</span><input v-model="form.city" class="input w-full" placeholder="Plaats" /></label>
       </div>
       <div class="grid gap-4 sm:grid-cols-2">
-        <label class="floating-label"><span>KvK-nummer</span><input v-model="form.kvk_number" inputmode="numeric" class="input input-lg w-full" placeholder="KvK-nummer" /></label>
-        <label class="floating-label"><span>Btw-nummer</span><input v-model="form.vat_number" class="input input-lg w-full uppercase" placeholder="Btw-nummer" /></label>
+        <label class="floating-label"><span>KvK-nummer</span><input v-model="form.kvk_number" inputmode="numeric" class="input w-full" placeholder="KvK-nummer" /></label>
+        <label class="floating-label"><span>Btw-nummer</span><input v-model="form.vat_number" class="input w-full uppercase" placeholder="Btw-nummer" /></label>
       </div>
-      <label class="floating-label"><span>IBAN</span><input v-model="form.iban" class="input input-lg w-full uppercase" placeholder="IBAN" /></label>
-      <div>
-        <p class="mb-2 text-sm font-semibold">Betaaltermijn facturen</p>
-        <div class="join w-full">
-          <input v-for="d in [7, 14, 30]" :key="d" v-model.number="form.payment_days" :value="d" type="radio" name="days" class="join-item btn flex-1 whitespace-nowrap" :aria-label="`${d} dagen`" />
-        </div>
-      </div>
+      <label class="floating-label"><span>IBAN</span><input v-model="form.iban" class="input w-full uppercase" placeholder="IBAN" /></label>
 
       <div v-if="saved" role="status" class="alert alert-success alert-soft">Opgeslagen.</div>
-      <button class="btn btn-primary btn-lg" :disabled="saving || !form.name.trim()">
+      <button class="btn btn-primary" :disabled="saving || !form.name.trim()">
         <span v-if="saving" class="loading loading-spinner" /><Check v-else class="size-5" /> Opslaan
       </button>
       <RouterLink to="/artikelen" class="btn btn-ghost"><Package class="size-4" /> Tarieven en artikelen beheren</RouterLink>

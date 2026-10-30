@@ -2,6 +2,7 @@
 import { ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { supabase } from '../lib/supabase';
+import { Check } from 'lucide-vue-next';
 import AppLogo from '../components/AppLogo.vue';
 
 const router = useRouter();
@@ -51,49 +52,76 @@ function translate(message: string): string {
 </script>
 
 <template>
-  <main class="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-5 py-10">
-    <div class="mb-8 flex flex-col items-center gap-3 text-center">
-      <AppLogo class="size-14" />
-      <h1 class="text-3xl font-bold">Vakwerk</h1>
-      <p class="text-base-content/70">Offertes, uren en facturen. Zonder gedoe.</p>
-    </div>
+  <div class="auth-shell lg:grid-cols-[1.1fr_1fr]">
+    <aside class="auth-art">
+      <div class="flex items-center gap-3">
+        <AppLogo class="size-10" />
+        <span class="text-xl font-bold tracking-tight">Vakwerk</span>
+      </div>
 
-    <div class="card bg-base-100 shadow-sm">
-      <form class="card-body gap-4" @submit.prevent="submit">
-        <div role="tablist" class="tabs tabs-box grid grid-cols-2">
-          <button type="button" role="tab" class="tab h-11" :class="{ 'tab-active': mode === 'login' }" @click="mode = 'login'">
+      <div class="max-w-lg">
+        <h2 class="text-3xl leading-[1.05] sm:text-4xl lg:text-5xl font-bold tracking-tight">Offertes, uren en facturen.<br /><span class="text-white/55">Zonder gedoe.</span></h2>
+        <p class="mt-5 hidden max-w-md text-lg text-white/65 sm:block">Alles voor je vakbedrijf op één plek. Van eerste offerte tot betaalde factuur, op kantoor en op de bouwplaats.</p>
+
+        <div class="mt-6 grid max-w-md gap-3 lg:mt-10" aria-hidden="true">
+          <div class="auth-float flex items-center gap-3">
+            <span class="live-dot ml-1" />
+            <span class="flex-1 text-sm">Badkamer renovatie</span>
+            <span class="font-semibold tabular-nums">02:14:37</span>
+          </div>
+          <div class="auth-float ml-10 hidden items-center gap-3 sm:flex">
+            <span class="grid size-7 place-items-center rounded-lg bg-emerald-400/20 text-emerald-300"><Check class="size-4" /></span>
+            <span class="flex-1 text-sm">Factuur betaald</span>
+            <span class="font-semibold tabular-nums">€ 3.480</span>
+          </div>
+        </div>
+      </div>
+
+      <p class="hidden text-sm text-white/40 lg:block">Werk slim. Lever mooi.</p>
+    </aside>
+
+    <main class="flex flex-col justify-center px-5 pt-8 pb-10 sm:px-10 lg:min-h-dvh lg:py-10">
+      <div class="mx-auto w-full max-w-sm">
+
+        <h1 class="text-3xl font-bold tracking-tight">{{ mode === 'login' ? 'Welkom terug' : 'Account maken' }}</h1>
+        <p class="text-base-content/60 mt-2">{{ mode === 'login' ? 'Log in om verder te gaan met je werk.' : 'In een paar minuten aan de slag.' }}</p>
+
+        <div role="tablist" class="tabs tabs-box mt-8 grid grid-cols-2">
+          <button type="button" role="tab" class="tab h-10" :class="{ 'tab-active': mode === 'login' }" @click="mode = 'login'">
             Inloggen
           </button>
-          <button type="button" role="tab" class="tab h-11" :class="{ 'tab-active': mode === 'signup' }" @click="mode = 'signup'">
+          <button type="button" role="tab" class="tab h-10" :class="{ 'tab-active': mode === 'signup' }" @click="mode = 'signup'">
             Account maken
           </button>
         </div>
 
-        <label class="floating-label">
-          <span>E-mailadres</span>
-          <input v-model="email" type="email" class="input input-lg w-full" placeholder="E-mailadres" autocomplete="email" required />
-        </label>
-        <label class="floating-label">
-          <span>Wachtwoord</span>
-          <input
-            v-model="password"
-            type="password"
-            class="input input-lg w-full"
-            placeholder="Wachtwoord"
-            :autocomplete="mode === 'login' ? 'current-password' : 'new-password'"
-            minlength="6"
-            required
-          />
-        </label>
+        <form class="mt-6 flex flex-col gap-4" @submit.prevent="submit">
+          <label class="floating-label">
+            <span>E-mailadres</span>
+            <input v-model="email" type="email" class="input input-lg w-full" placeholder="E-mailadres" autocomplete="email" required />
+          </label>
+          <label class="floating-label">
+            <span>Wachtwoord</span>
+            <input
+              v-model="password"
+              type="password"
+              class="input input-lg w-full"
+              placeholder="Wachtwoord"
+              :autocomplete="mode === 'login' ? 'current-password' : 'new-password'"
+              minlength="6"
+              required
+            />
+          </label>
 
-        <div v-if="error" role="alert" class="alert alert-error alert-soft">{{ error }}</div>
-        <div v-if="notice" role="status" class="alert alert-success alert-soft">{{ notice }}</div>
+          <div v-if="error" role="alert" class="alert alert-error alert-soft">{{ error }}</div>
+          <div v-if="notice" role="status" class="alert alert-success alert-soft">{{ notice }}</div>
 
-        <button class="btn btn-primary btn-lg w-full" :disabled="busy">
-          <span v-if="busy" class="loading loading-spinner" />
-          {{ mode === 'login' ? 'Inloggen' : 'Account maken' }}
-        </button>
-      </form>
-    </div>
-  </main>
+          <button class="btn btn-primary btn-lg mt-2 w-full" :disabled="busy">
+            <span v-if="busy" class="loading loading-spinner" />
+            {{ mode === 'login' ? 'Inloggen' : 'Account maken' }}
+          </button>
+        </form>
+      </div>
+    </main>
+  </div>
 </template>

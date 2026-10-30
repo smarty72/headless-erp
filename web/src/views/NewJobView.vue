@@ -54,15 +54,21 @@ async function create() {
     <PageHeader title="Nieuwe opdracht" :back="mode === 'regie' ? '/opdrachten/nieuw' : '/'" />
     <ErrorAlert :message="error" />
 
+    <section class="mb-5">
+      <h2 class="text-base-content/70 mb-2 text-sm font-semibold">Klant</h2>
+      <CustomerPicker v-model="customer" />
+    </section>
+
     <div v-if="mode === 'kies'" class="grid gap-4">
-      <button class="bg-base-100 rounded-box flex items-center gap-4 p-5 text-left shadow-sm" @click="withQuote">
+      <p v-if="!customer" class="text-base-content/60 text-sm">Zoek een klant, of voeg er hier direct een toe.</p>
+      <button class="bg-base-100 rounded-box flex items-center gap-4 p-5 text-left shadow-sm disabled:opacity-50" :disabled="!customer" @click="withQuote">
         <FileText class="text-primary size-10 shrink-0" :stroke-width="1.5" />
         <span>
           <span class="block text-lg font-semibold">Eerst een offerte</span>
           <span class="text-base-content/60 text-sm">Vaste prijs. Na akkoord wordt het vanzelf een opdracht.</span>
         </span>
       </button>
-      <button class="bg-base-100 rounded-box flex items-center gap-4 p-5 text-left shadow-sm" @click="mode = 'regie'">
+      <button class="bg-base-100 rounded-box flex items-center gap-4 p-5 text-left shadow-sm disabled:opacity-50" :disabled="!customer" @click="mode = 'regie'">
         <Hammer class="text-primary size-10 shrink-0" :stroke-width="1.5" />
         <span>
           <span class="block text-lg font-semibold">Direct aan de slag</span>
@@ -72,19 +78,15 @@ async function create() {
     </div>
 
     <form v-else class="flex flex-col gap-5" @submit.prevent="create">
-      <section>
-        <h2 class="text-base-content/70 mb-2 text-sm font-semibold">Klant</h2>
-        <CustomerPicker v-model="customer" />
-      </section>
       <label class="floating-label">
         <span>Wat ga je doen? *</span>
-        <input v-model="form.title" class="input input-lg w-full" placeholder="Bijv. Lekkage badkamer verhelpen" required />
+        <input v-model="form.title" class="input w-full" placeholder="Bijv. Lekkage badkamer verhelpen" required />
       </label>
       <label class="floating-label">
         <span>Startdatum</span>
-        <input v-model="form.starts_on" type="date" class="input input-lg w-full" />
+        <input v-model="form.starts_on" type="date" class="input w-full" />
       </label>
-      <button class="btn btn-primary btn-lg" :disabled="saving || !customer || !form.title.trim()">
+      <button class="btn btn-primary" :disabled="saving || !customer || !form.title.trim()">
         <span v-if="saving" class="loading loading-spinner" /><Check v-else class="size-5" /> Opdracht aanmaken
       </button>
     </form>

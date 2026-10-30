@@ -1,6 +1,7 @@
 import { createRoute, z } from '@hono/zod-openapi';
 import { HTTPException } from 'hono/http-exception';
 import { dbError } from '../errors.js';
+import { loadSettings } from './settings.js';
 import { TenantParams, Uuid, errors } from '../schemas.js';
 import {
   CustomerRef, Line, Totals, body, conflict, invalid, json, notFound, pathId, totals, type App, type Db, type LineInput,
@@ -8,7 +9,16 @@ import {
 
 const STATUS = ['concept', 'verzonden', 'geaccepteerd', 'afgewezen', 'verlopen'] as const;
 
-const QuoteLine = Line.extend({ id: Uuid, position: z.number() }).openapi('QuoteLine');
+const QuoteLine = Line.extend({ id: Uuid, position: z.number(), is_note: z.boolean() }).openapi('QuoteLine');
+
+// Een offerteregel is een gewone regel of een opmerking: vrije tekst zonder aantal, prijs en btw.
+const QuoteLineInput = z
+  .union([
+    Line.extend({ is_note: z.literal(false).optional() }),
+    z.object({ is_note: z.literal(true), description: z.string().trim().min(1, 'Opmerking is leeg') }),
+  ])
+  .openapi('QuoteLineInput');
+type QuoteLineInput = z.infer<typeof QuoteLineInput>;
 const QuoteSummary = z
   .object({
     id: Uuid,
@@ -25,7 +35,7 @@ const Quote = QuoteSummary.omit({ total_incl: true })
   .extend({
     notes: z.string().nullable(),
     lines: z.array(QuoteLine),
-    job_id: Uuid.nullable().openapi({ description: 'Opdracht die uit deze offerte is ontstaan' }),
+    project_id: Uuid.nullable().openapi({ description: 'Project dat uit deze order is ontstaan' }),
   })
   .extend(Totals.shape)
   .openapi('Quote');
@@ -36,7 +46,7 @@ const NewQuote = z
     title: z.string().optional(),
     notes: z.string().optional(),
     valid_until: z.iso.date().optional(),
-    lines: z.array(Line).default([]),
+    lines: z.array(QuoteLineInput).default([]),
   })
   .openapi('NewQuote');
 const QuoteUpdate = z
@@ -45,17 +55,17 @@ const QuoteUpdate = z
     title: z.string().nullable().optional(),
     notes: z.string().nullable().optional(),
     valid_until: z.iso.date().nullable().optional(),
-    lines: z.array(Line).optional().openapi({ description: 'Vervangt alle regels (alleen bij een concept)' }),
+    lines: z.array(QuoteLineInput).optional().openapi({ description: 'Vervangt alle regels (alleen bij een concept)' }),
   })
   .openapi('QuoteUpdate');
 
 const Params = TenantParams.extend({ quoteId: pathId('quoteId') });
 const SELECT = `id, number, title, notes, status, valid_until, created_at, customer:customers(id, name),
-  lines:quote_lines(id, item_id, description, quantity, unit, unit_price, vat_rate, position), jobs(id)`;
+  lines:quote_lines(id, item_id, description, quantity, unit, unit_price, vat_rate, position, is_note), project:projects(id)`;
 
-type Row = Omit<z.infer<typeof Quote>, 'job_id' | keyof z.infer<typeof Totals>> & { jobs: { id: string }[] };
+type Row = Omit<z.infer<typeof Quote>, 'project_id' | keyof z.infer<typeof Totals>> & { project: { id: string }[] };
 
-async function loadQuote(db: Db, tenantId: string, quoteId: string): Promise<z.infer<typeof Quote>> {
+export async function loadQuote(db: Db, tenantId: string, quoteId: string): Promise<z.infer<typeof Quote>> {
   const { data, error } = await db
     .from('quotes')
     .select(SELECT)
@@ -64,17 +74,22 @@ async function loadQuote(db: Db, tenantId: string, quoteId: string): Promise<z.i
     .order('position', { referencedTable: 'quote_lines' })
     .single();
   if (error) dbError(error);
-  const { jobs, ...quote } = data as unknown as Row;
-  return { ...quote, job_id: jobs[0]?.id ?? null, ...totals(quote.lines) };
+  const { project, ...quote } = data as unknown as Row;
+  return { ...quote, project_id: project[0]?.id ?? null, ...totals(quote.lines.filter((l) => !l.is_note)) };
 }
 
-async function replaceLines(db: Db, tenantId: string, quoteId: string, lines: LineInput[]) {
+async function replaceLines(db: Db, tenantId: string, quoteId: string, lines: QuoteLineInput[]) {
   const del = await db.from('quote_lines').delete().eq('tenant_id', tenantId).eq('quote_id', quoteId);
   if (del.error) dbError(del.error);
   if (!lines.length) return;
   const ins = await db
     .from('quote_lines')
-    .insert(lines.map((l, i) => ({ ...l, tenant_id: tenantId, quote_id: quoteId, position: i + 1 })));
+    .insert(lines.map((l, i) => ({
+      ...(l.is_note ? { description: l.description, quantity: 0, unit: '', unit_price: 0, vat_rate: 21, is_note: true } : l),
+      tenant_id: tenantId,
+      quote_id: quoteId,
+      position: i + 1,
+    })));
   if (ins.error) dbError(ins.error);
 }
 
@@ -197,7 +212,7 @@ export function registerQuotes(app: App) {
       path: '/tenants/{tenantId}/quotes/{quoteId}/send',
       summary: 'Offerte versturen: krijgt een nummer en ligt daarna vast',
       security: [{ bearer: [] }],
-      request: { params: Params, body: body(z.object({ valid_days: z.number().int().min(1).max(365).default(30) })) },
+      request: { params: Params, body: body(z.object({ valid_days: z.number().int().min(1).max(365).optional().openapi({ description: 'Standaard: de instelling Geldig tot (Verkoop)' }) })) },
       responses: { 200: json(Quote, 'Verstuurd'), ...errors, ...notFound, ...conflict },
     }),
     async (c) => {
@@ -205,7 +220,7 @@ export function registerQuotes(app: App) {
       const { error } = await c.var.db.rpc('send_quote', {
         p_tenant: tenantId,
         p_quote: quoteId,
-        p_valid_days: c.req.valid('json').valid_days,
+        p_valid_days: c.req.valid('json').valid_days ?? (await loadSettings(c.var.db, tenantId)).verkoop.quote_valid_days,
       });
       if (error) dbError(error);
       return c.json(await loadQuote(c.var.db, tenantId, quoteId), 200);
@@ -216,22 +231,58 @@ export function registerQuotes(app: App) {
     createRoute({
       method: 'post',
       path: '/tenants/{tenantId}/quotes/{quoteId}/accept',
-      summary: 'Akkoord van de klant: maakt meteen een opdracht',
+      summary: 'Order bevestigen; maakt alleen bij arbeidsregels een project aan',
       security: [{ bearer: [] }],
       request: {
         params: Params,
         body: body(z.object({ title: z.string().optional(), starts_on: z.iso.date().optional() })),
       },
-      responses: { 201: json(z.object({ job_id: Uuid }), 'Opdracht aangemaakt'), ...errors, ...notFound, ...conflict },
+      responses: { 201: json(z.object({ project_id: Uuid.nullable() }), 'Project aangemaakt als de order uren bevat'), ...errors, ...notFound, ...conflict },
     }),
     async (c) => {
       const { tenantId, quoteId } = c.req.valid('param');
       const { title, starts_on } = c.req.valid('json');
       const { data, error } = await c.var.db
-        .rpc('accept_quote', { p_tenant: tenantId, p_quote: quoteId, p_title: title ?? null, p_starts_on: starts_on ?? null })
+        .rpc('accept_quote', { p_tenant: tenantId, p_quote: quoteId, p_title: title ?? null, p_starts_on: starts_on ?? null });
+      if (error) dbError(error);
+      return c.json(data as { project_id: string | null }, 201);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: 'post',
+      path: '/tenants/{tenantId}/quotes/{quoteId}/invoice',
+      summary: 'Conceptfactuur maken vanuit een bevestigde order',
+      security: [{ bearer: [] }],
+      request: { params: Params },
+      responses: { 201: json(z.object({ invoice_id: Uuid }), 'Conceptfactuur'), ...errors, ...notFound, ...conflict },
+    }),
+    async (c) => {
+      const { tenantId, quoteId } = c.req.valid('param');
+      const { data, error } = await c.var.db
+        .rpc('create_invoice_from_order', { p_tenant: tenantId, p_order: quoteId })
         .single<{ id: string }>();
       if (error) dbError(error);
-      return c.json({ job_id: data.id }, 201);
+      return c.json({ invoice_id: data.id }, 201);
+    },
+  );
+
+  // Verstuurde offerte weer aanpasbaar maken (klant wil een wijziging); het nummer blijft.
+  app.openapi(
+    createRoute({
+      method: 'post',
+      path: '/tenants/{tenantId}/quotes/{quoteId}/reopen',
+      summary: 'Verstuurde offerte terugzetten naar concept om aan te passen',
+      security: [{ bearer: [] }],
+      request: { params: Params },
+      responses: { 200: json(Quote, 'Weer een concept'), ...errors, ...notFound, ...conflict },
+    }),
+    async (c) => {
+      const { tenantId, quoteId } = c.req.valid('param');
+      const { error } = await c.var.db.rpc('reopen_quote', { p_tenant: tenantId, p_quote: quoteId });
+      if (error) dbError(error);
+      return c.json(await loadQuote(c.var.db, tenantId, quoteId), 200);
     },
   );
 

@@ -15,6 +15,7 @@ defineProps<{
   title?: string | null;
   notes?: string | null;
   footer?: string;
+  payQr?: string;
 }>();
 </script>
 
@@ -62,11 +63,14 @@ defineProps<{
       </thead>
       <tbody>
         <tr v-for="(l, i) in lines" :key="l.id ?? i">
+          <td v-if="l.is_note" colspan="5" class="text-base-content/80 text-sm whitespace-pre-line">{{ l.description }}</td>
+          <template v-else>
           <td>{{ l.description }}</td>
           <td class="text-right whitespace-nowrap">{{ amount(l.quantity) }} {{ l.unit }}</td>
           <td class="hidden text-right whitespace-nowrap sm:table-cell print:table-cell">{{ euro(l.unit_price) }}</td>
           <td class="hidden text-right sm:table-cell print:table-cell">{{ l.vat_rate }}%</td>
           <td class="text-right whitespace-nowrap tabular-nums">{{ euro(l.quantity * l.unit_price) }}</td>
+          </template>
         </tr>
       </tbody>
     </table>
@@ -75,6 +79,10 @@ defineProps<{
 
     <p v-if="notes" class="mt-6 text-sm whitespace-pre-line">{{ notes }}</p>
     <p v-if="footer" class="text-base-content/70 mt-6 text-sm">{{ footer }}</p>
+    <div v-if="payQr" class="mt-4 flex items-center gap-4">
+      <img :src="payQr" alt="QR-code om online te betalen" class="size-28 shrink-0" />
+      <p class="text-sm">Liever direct betalen? Scan de QR-code met je telefoon en betaal met iDEAL of een andere betaalmethode.</p>
+    </div>
     <p class="text-base-content/50 mt-6 text-xs">
       {{ [tenant?.kvk_number && `KvK ${tenant.kvk_number}`, tenant?.vat_number && `Btw ${tenant.vat_number}`, tenant?.iban && `IBAN ${tenant.iban}`].filter(Boolean).join(' · ') }}
     </p>

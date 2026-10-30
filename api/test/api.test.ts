@@ -215,7 +215,10 @@ describe('HeadlessERP API', () => {
       ],
     });
     expect(created.status).toBe(201);
-    const quote = (await created.json()) as { id: string; total_excl: number; total_vat: number; total_incl: number };
+    const quote = (await created.json()) as {
+      id: string; total_excl: number; total_vat: number; total_incl: number;
+      lines: { id: string; item_id: string | null }[];
+    };
     expect(quote).toMatchObject({ total_excl: 1016.85, total_vat: 98.34, total_incl: 1115.19 });
 
     const sent = (await (await call(dirk, 'POST', `${base}/quotes/${quote.id}/send`, {})).json()) as { number: string; status: string };
@@ -224,37 +227,47 @@ describe('HeadlessERP API', () => {
 
     const accepted = await call(dirk, 'POST', `${base}/quotes/${quote.id}/accept`, {});
     expect(accepted.status).toBe(201);
-    const { job_id } = (await accepted.json()) as { job_id: string };
+    const { project_id } = (await accepted.json()) as { project_id: string | null };
+    expect(project_id).toBeTruthy();
+    const projectPath = `${base}/projects/${project_id}`;
+    const project = (await (await call(dirk, 'GET', projectPath)).json()) as { tasks: { id: string; order_line_id: string }[] };
+    const labourTaskId = project.tasks[0]!.id;
+    const materialOrderLineId = quote.lines.find((line) => line.item_id === paint.id)!.id;
+    await call(dirk, 'PATCH', projectPath, { billing: 'nacalculatie' });
 
-    // Aan het werk: timer starten en stoppen.
-    const started = await call(dirk, 'POST', `${base}/timer/start`, { job_id });
+    // Aan het werk: timer starten op een projecttaak met een werknotitie.
+    const started = await call(dirk, 'POST', `${base}/timer/start`, { project_id, project_task_id: labourTaskId, note: 'Kozijnen voorkant' });
     expect(started.status).toBe(201);
-    expect(await started.json()).toMatchObject({ job: { id: job_id, title: 'Kozijnen buiten', customer: { name: 'Fam. Bakker' } } });
+    expect(await started.json()).toMatchObject({ project: { id: project_id, title: 'Kozijnen buiten', customer: { name: 'Fam. Bakker' } } });
     const stopped = (await (await call(dirk, 'POST', `${base}/timer/stop`)).json()) as { hours: number };
     expect(stopped.hours).toBe(0.25);
     expect(await (await call(dirk, 'GET', `${base}/timer`)).json()).toEqual({ timer: null });
 
     // Meerwerk factureerbaar, materiaal uit voorraad.
-    await call(dirk, 'POST', `${base}/jobs/${job_id}/time-entries`, { hours: 2, billable: true, note: 'Meerwerk' });
-    const withMaterial = await call(dirk, 'POST', `${base}/jobs/${job_id}/materials`, { item_id: paint.id, quantity: 1, billable: true });
+    await call(dirk, 'POST', `${projectPath}/time-entries`, { hours: 2, project_task_id: labourTaskId, billable: true, note: 'Schuren' });
+    const withMaterial = await call(dirk, 'POST', `${projectPath}/materials`, {
+      item_id: paint.id, quantity: 1, billable: true, order_line_id: materialOrderLineId,
+    });
     expect(withMaterial.status).toBe(201);
     const job = (await withMaterial.json()) as { status: string; total_hours: number; uninvoiced_billable_hours: number; materials: { description: string }[] };
-    expect(job).toMatchObject({ status: 'bezig', total_hours: 2.25, uninvoiced_billable_hours: 2 });
-    expect(job.materials[0].description).toBe('Sikkens Rubbol BL Azura');
+    expect(job).toMatchObject({ status: 'bezig', total_hours: 2.25, uninvoiced_billable_hours: 2.25 });
+    expect(job.materials[0].description).toBe('Sikkens Rubbol');
     const stock = (await (await call(dirk, 'GET', `${base}/items/${paint.id}`)).json()) as { stock_quantity: number };
     expect(stock.stock_quantity).toBe(9);
 
-    const inv = await call(dirk, 'POST', `${base}/jobs/${job_id}/invoice`);
+    const inv = await call(dirk, 'POST', `${base}/quotes/${quote.id}/invoice`);
     expect(inv.status).toBe(201);
     const { invoice_id } = (await inv.json()) as { invoice_id: string };
     const draft = (await (await call(dirk, 'GET', `${base}/invoices/${invoice_id}`)).json()) as {
       lines: { id: string; description: string; quantity: number; unit: string; unit_price: number; vat_rate: number }[];
     };
-    expect(draft.lines.map((l) => l.description)).toEqual(['Schilderwerk kozijnen', 'Sikkens Rubbol', 'Uurtarief schilder', 'Sikkens Rubbol BL Azura']);
+    expect(draft.lines.map((l) => l.description.split('\n')[0])).toEqual(['Schilderwerk kozijnen', 'Sikkens Rubbol']);
+    expect(draft.lines[0]?.description).toContain('Kozijnen voorkant');
+    expect(draft.lines[0]?.description).toContain('Schuren');
 
     // Laatste regel weghalen en een eigen regel toevoegen.
     const edited = await call(dirk, 'PATCH', `${base}/invoices/${invoice_id}`, {
-      lines: [...draft.lines.slice(0, 3), { description: 'Voorrijkosten', quantity: 1, unit: 'keer', unit_price: 25, vat_rate: 21 }],
+      lines: [...draft.lines.slice(0, 1), { description: 'Voorrijkosten', quantity: 1, unit: 'keer', unit_price: 25, vat_rate: 21 }],
     });
     expect(edited.status).toBe(200);
 
@@ -264,20 +277,20 @@ describe('HeadlessERP API', () => {
     expect(finalized.status).toBe('definitief');
     expect((Date.parse(finalized.due_on) - Date.parse(finalized.issued_on)) / 86_400_000).toBe(30);
     expect(finalized.open_amount).toBe(finalized.total_incl);
-    expect(((await (await call(dirk, 'GET', `${base}/jobs/${job_id}`)).json()) as { status: string }).status).toBe('gefactureerd');
+    expect(((await (await call(dirk, 'GET', projectPath)).json()) as { status: string }).status).toBe('gefactureerd');
 
-    const overview = (await (await call(dirk, 'GET', `${base}/overview`)).json()) as { unpaid_invoices: number; unpaid_amount: number; open_jobs: number };
-    expect(overview).toMatchObject({ unpaid_invoices: 1, unpaid_amount: finalized.total_incl, open_jobs: 0 });
+    const overview = (await (await call(dirk, 'GET', `${base}/overview`)).json()) as { unpaid_invoices: number; unpaid_amount: number; open_projects: number };
+    expect(overview).toMatchObject({ unpaid_invoices: 1, unpaid_amount: finalized.total_incl, open_projects: 0 });
 
     const paid = (await (await call(dirk, 'POST', `${base}/invoices/${invoice_id}/payments`, { amount: finalized.total_incl })).json()) as { status: string; open_amount: number };
     expect(paid).toMatchObject({ status: 'betaald', open_amount: 0 });
 
-    const detail = (await (await call(dirk, 'GET', `${base}/customers/${customer.id}`)).json()) as { quotes: unknown[]; jobs: unknown[]; invoices: unknown[] };
-    expect([detail.quotes.length, detail.jobs.length, detail.invoices.length]).toEqual([1, 1, 1]);
+    const detail = (await (await call(dirk, 'GET', `${base}/customers/${customer.id}`)).json()) as { quotes: unknown[]; projects: unknown[]; invoices: unknown[] };
+    expect([detail.quotes.length, detail.projects.length, detail.invoices.length]).toEqual([1, 1, 1]);
 
     // Een ander bedrijf ziet hier niets van.
     expect(await (await call(bram, 'GET', `${base}/quotes`)).json()).toEqual([]);
-    expect((await call(bram, 'GET', `${base}/jobs/${job_id}`)).status).toBe(404);
+    expect((await call(bram, 'GET', projectPath)).status).toBe(404);
   });
 
   it('maakt een factuur definitief met doorlopend nummer', async () => {
@@ -286,22 +299,19 @@ describe('HeadlessERP API', () => {
       auth: { persistSession: false },
     });
     const customer = await db.from('customers').select('id').eq('tenant_id', tenantA).single();
-    const invoice = await db
-      .from('invoices')
-      .insert({ tenant_id: tenantA, customer_id: customer.data!.id })
-      .select('id')
-      .single();
-    await db.from('invoice_lines').insert({
-      tenant_id: tenantA,
-      invoice_id: invoice.data!.id,
-      description: 'Schilderwerk',
-      quantity: 2,
-      unit: 'uur',
-      unit_price: 50,
-      vat_rate: 21,
+    const orderResponse = await call(anna, 'POST', `/tenants/${tenantA}/quotes`, {
+      customer_id: customer.data!.id,
+      title: 'Factuurtest',
+      lines: [{ description: 'Schilderwerk', quantity: 2, unit: 'stuk', unit_price: 50, vat_rate: 21 }],
     });
+    const orderId = ((await orderResponse.json()) as { id: string }).id;
+    expect((await call(anna, 'POST', `/tenants/${tenantA}/quotes/${orderId}/send`, {})).status).toBe(200);
+    expect((await call(anna, 'POST', `/tenants/${tenantA}/quotes/${orderId}/accept`, {})).status).toBe(201);
+    const invoiceResponse = await call(anna, 'POST', `/tenants/${tenantA}/quotes/${orderId}/invoice`);
+    expect(invoiceResponse.status).toBe(201);
+    const invoiceId = ((await invoiceResponse.json()) as { invoice_id: string }).invoice_id;
 
-    const path = `/tenants/${tenantA}/invoices/${invoice.data!.id}/finalize`;
+    const path = `/tenants/${tenantA}/invoices/${invoiceId}/finalize`;
     const res = await call(anna, 'POST', path);
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({
@@ -311,5 +321,52 @@ describe('HeadlessERP API', () => {
     });
     expect((await call(anna, 'POST', path)).status).toBe(409);
     expect((await call(bram, 'POST', path)).status).toBe(403);
+  });
+  it('beheert leveranciers en inkooporders met ontvangst en voorraad', async () => {
+    const supplierRes = await call(anna, 'POST', `/tenants/${tenantA}/suppliers`, { name: 'Wijzonol Groothandel', payment_days: 30 });
+    expect(supplierRes.status).toBe(201);
+    const supplierId = ((await supplierRes.json()) as { id: string }).id;
+    expect((await call(anna, 'POST', `/tenants/${tenantA}/suppliers`, { name: 'WIJZONOL groothandel' })).status).toBe(409);
+
+    const item = await call(anna, 'POST', `/tenants/${tenantA}/items`, {
+      kind: 'materiaal', name: 'Primer 2,5 l', unit: 'stuk', sale_price: 18.95, track_stock: true, supplier_id: supplierId,
+    });
+    expect(item.status).toBe(201);
+    const itemBody = (await item.json()) as { id: string; supplier: { name: string } };
+    expect(itemBody.supplier.name).toBe('Wijzonol Groothandel');
+
+    const created = await call(anna, 'POST', `/tenants/${tenantA}/purchase-orders`, {
+      supplier_id: supplierId,
+      lines: [
+        { item_id: itemBody.id, description: 'Primer 2,5 l', quantity: 10, unit: 'stuk', unit_price: 11.5, vat_rate: 21 },
+        { description: 'Afplaktape', quantity: 6, unit: 'stuk', unit_price: 2.2, vat_rate: 21 },
+      ],
+    });
+    expect(created.status).toBe(201);
+    const order = (await created.json()) as { id: string; status: string; total_excl: number; lines: { id: string }[] };
+    expect(order).toMatchObject({ status: 'concept', total_excl: 128.2 });
+    const base = `/tenants/${tenantA}/purchase-orders/${order.id}`;
+
+    const placed = await call(anna, 'POST', `${base}/place`);
+    expect(placed.status).toBe(200);
+    expect(await placed.json()).toMatchObject({ status: 'besteld', number: `IK${new Date().getFullYear()}-0001` });
+    expect((await call(anna, 'PATCH', base, { lines: [] })).status).toBe(409);
+    expect((await call(anna, 'DELETE', base)).status).toBe(409);
+
+    // Deelontvangst boekt voorraad en onthoudt de inkoopprijs.
+    const partial = await call(anna, 'POST', `${base}/receive`, { lines: [{ line_id: order.lines[0]!.id, quantity: 4 }] });
+    expect(partial.status).toBe(200);
+    expect(await partial.json()).toMatchObject({ status: 'deels_ontvangen' });
+    const stocked = await call(anna, 'GET', `/tenants/${tenantA}/items/${itemBody.id}`);
+    expect(await stocked.json()).toMatchObject({ stock_quantity: 4, purchase_price: 11.5 });
+
+    expect((await call(anna, 'POST', `${base}/receive`, { lines: [{ line_id: order.lines[0]!.id, quantity: 7 }] })).status).toBe(409);
+    expect((await call(anna, 'POST', `${base}/cancel`)).status).toBe(409);
+
+    const closed = await call(anna, 'POST', `${base}/close`);
+    expect(await closed.json()).toMatchObject({ status: 'ontvangen' });
+
+    const foreign = await call(bram, 'GET', `/tenants/${tenantA}/purchase-orders`);
+    expect(await foreign.json()).toEqual([]);
   });
 });

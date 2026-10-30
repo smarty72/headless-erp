@@ -25,7 +25,8 @@ const InvoiceSummary = z
   .openapi('InvoiceSummary');
 const Invoice = InvoiceSummary.omit({ total_incl: true, open_amount: true })
   .extend({
-    job: z.object({ id: Uuid, title: z.string() }).nullable(),
+    order: z.object({ id: Uuid, number: z.string().nullable(), title: z.string().nullable() }).nullable(),
+    project: z.object({ id: Uuid, title: z.string() }).nullable(),
     customer_snapshot: z.record(z.string(), z.unknown()).nullable(),
     lines: z.array(InvoiceLine),
     payments: z.array(z.object({ id: Uuid, amount: z.number(), paid_on: z.string(), method: z.string().nullable() })),
@@ -40,13 +41,13 @@ const EditLine = Line.omit({ item_id: true }).extend({ id: Uuid.optional() });
 
 const Params = TenantParams.extend({ invoiceId: pathId('invoiceId') });
 const SELECT = `id, number, kind, status, issued_on, due_on, created_at, customer_snapshot,
-  total_excl, total_vat, total_incl, customer:customers(id, name), job:jobs(id, title),
+  total_excl, total_vat, total_incl, order:quotes(id, number, title), project:projects(id, title), customer:customers(id, name),
   lines:invoice_lines(id, description, quantity, unit, unit_price, vat_rate, position),
   payments(id, amount, paid_on, method)`;
 
 type InvoiceT = z.infer<typeof Invoice>;
 
-async function loadInvoice(db: Db, tenantId: string, invoiceId: string): Promise<InvoiceT> {
+export async function loadInvoice(db: Db, tenantId: string, invoiceId: string): Promise<InvoiceT> {
   const { data, error } = await db
     .from('invoices')
     .select(SELECT)
@@ -116,27 +117,13 @@ export function registerInvoices(app: App) {
     createRoute({
       method: 'post',
       path: '/tenants/{tenantId}/invoices',
-      summary: 'Losse conceptfactuur (zonder opdracht)',
+      summary: 'Legacy route; facturen worden vanuit een bevestigde order gemaakt',
       security: [{ bearer: [] }],
       request: { params: TenantParams, body: body(z.object({ customer_id: Uuid, lines: z.array(Line).default([]) })) },
-      responses: { 201: json(Invoice, 'Conceptfactuur'), ...errors, ...invalid },
+      responses: { 409: json(z.object({ error: z.string() }), 'Een factuur vereist een bevestigde order'), ...errors },
     }),
-    async (c) => {
-      const { tenantId } = c.req.valid('param');
-      const { customer_id, lines } = c.req.valid('json');
-      const { data, error } = await c.var.db
-        .from('invoices')
-        .insert({ tenant_id: tenantId, customer_id })
-        .select('id')
-        .single();
-      if (error) dbError(error);
-      if (lines.length) {
-        const ins = await c.var.db.from('invoice_lines').insert(
-          lines.map(({ item_id: _i, ...l }, i) => ({ ...l, tenant_id: tenantId, invoice_id: data.id, position: i + 1 })),
-        );
-        if (ins.error) dbError(ins.error);
-      }
-      return c.json(await loadInvoice(c.var.db, tenantId, data.id), 201);
+    async () => {
+      throw new HTTPException(409, { message: 'Maak een factuur vanuit een bevestigde order.' });
     },
   );
 
@@ -225,7 +212,7 @@ export function registerInvoices(app: App) {
       if (error) dbError(error);
       if (data.job_id) {
         const job = await c.var.db
-          .from('jobs')
+          .from('projects')
           .update({ status: 'gefactureerd' })
           .eq('tenant_id', tenantId)
           .eq('id', data.job_id);

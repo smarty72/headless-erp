@@ -84,46 +84,46 @@ async function save() {
 
     <form class="flex flex-col gap-4" @submit.prevent="save">
       <div class="join w-full">
-        <input v-model="form.kind" value="particulier" type="radio" name="kind" class="join-item btn btn-lg flex-1" aria-label="Particulier" />
-        <input v-model="form.kind" value="zakelijk" type="radio" name="kind" class="join-item btn btn-lg flex-1" aria-label="Zakelijk" />
+        <input v-model="form.kind" value="particulier" type="radio" name="kind" class="join-item btn flex-1" aria-label="Particulier" />
+        <input v-model="form.kind" value="zakelijk" type="radio" name="kind" class="join-item btn flex-1" aria-label="Zakelijk" />
       </div>
 
       <label class="floating-label">
         <span>{{ form.kind === 'zakelijk' ? 'Bedrijfsnaam' : 'Naam' }} *</span>
-        <input v-model="form.name" class="input input-lg w-full" :placeholder="`${form.kind === 'zakelijk' ? 'Bedrijfsnaam' : 'Naam'} *`" required />
+        <input v-model="form.name" class="input w-full" :placeholder="`${form.kind === 'zakelijk' ? 'Bedrijfsnaam' : 'Naam'} *`" required />
       </label>
       <div class="grid gap-4 sm:grid-cols-2">
         <label class="floating-label">
           <span>Telefoon</span>
-          <input v-model="form.phone" type="tel" class="input input-lg w-full" placeholder="Telefoon" />
+          <input v-model="form.phone" type="tel" class="input w-full" placeholder="Telefoon" />
         </label>
         <label class="floating-label">
           <span>E-mail</span>
-          <input v-model="form.email" type="email" class="input input-lg w-full" placeholder="E-mail" />
+          <input v-model="form.email" type="email" class="input w-full" placeholder="E-mail" />
         </label>
       </div>
       <label class="floating-label">
         <span>Straat en huisnummer</span>
-        <input v-model="form.street" class="input input-lg w-full" placeholder="Straat en huisnummer" />
+        <input v-model="form.street" class="input w-full" placeholder="Straat en huisnummer" />
       </label>
       <div class="grid grid-cols-[2fr_3fr] gap-4">
         <label class="floating-label">
           <span>Postcode</span>
-          <input v-model="form.postal_code" class="input input-lg w-full uppercase" placeholder="Postcode" />
+          <input v-model="form.postal_code" class="input w-full uppercase" placeholder="Postcode" />
         </label>
         <label class="floating-label">
           <span>Plaats</span>
-          <input v-model="form.city" class="input input-lg w-full" placeholder="Plaats" />
+          <input v-model="form.city" class="input w-full" placeholder="Plaats" />
         </label>
       </div>
       <label v-if="form.kind === 'zakelijk'" class="floating-label">
         <span>Btw-nummer</span>
-        <input v-model="form.vat_number" class="input input-lg w-full uppercase" placeholder="Btw-nummer" />
+        <input v-model="form.vat_number" class="input w-full uppercase" placeholder="Btw-nummer" />
       </label>
 
       <ErrorAlert :message="error" />
 
-      <button class="btn btn-primary btn-lg mt-2 w-full" :disabled="saving || !form.name.trim()">
+      <button class="btn btn-primary mt-2 w-full" :disabled="saving || !form.name.trim()">
         <span v-if="saving" class="loading loading-spinner" />
         <Check v-else class="size-5" /> Klant opslaan
       </button>

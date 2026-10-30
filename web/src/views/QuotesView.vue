@@ -8,7 +8,6 @@ import PageHeader from '../components/PageHeader.vue';
 import StatusBadge from '../components/StatusBadge.vue';
 import ErrorAlert from '../components/ErrorAlert.vue';
 import EmptyState from '../components/EmptyState.vue';
-import Fab from '../components/Fab.vue';
 
 const quotes = ref<QuoteSummary[]>([]);
 const filter = ref<'open' | QuoteStatus | 'alles'>('open');
@@ -64,6 +63,5 @@ const filtered = computed(() =>
     </ul>
     <EmptyState v-else :icon="FileText" title="Geen offertes" text="Maak een offerte met je eigen tarieven en materialen. Na akkoord wordt het met één tik een opdracht." />
 
-    <Fab to="/offertes/nieuw" label="Offerte" />
   </main>
 </template>

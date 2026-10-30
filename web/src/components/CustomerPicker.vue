@@ -59,11 +59,11 @@ async function create() {
     <div v-else-if="adding" class="bg-base-100 rounded-box flex flex-col gap-3 p-4 shadow-sm">
       <label class="floating-label">
         <span>Naam klant *</span>
-        <input v-model="draft.name" class="input input-lg w-full" placeholder="Naam klant *" autofocus />
+        <input v-model="draft.name" class="input w-full" placeholder="Naam klant *" autofocus />
       </label>
       <label class="floating-label">
         <span>Telefoon</span>
-        <input v-model="draft.phone" type="tel" class="input input-lg w-full" placeholder="Telefoon" />
+        <input v-model="draft.phone" type="tel" class="input w-full" placeholder="Telefoon" />
       </label>
       <div class="flex gap-2">
         <button type="button" class="btn btn-ghost" @click="adding = false"><X class="size-4" /> Annuleer</button>
@@ -90,7 +90,12 @@ async function create() {
             <span class="text-base-content/50 truncate text-xs">{{ c.address?.city }}</span>
           </button>
         </li>
-        <li v-if="!filtered.length" class="text-base-content/60 p-3 text-sm">Geen klanten gevonden.</li>
+        <li v-if="!filtered.length" class="p-1">
+          <button v-if="search.trim()" type="button" class="btn btn-soft btn-primary h-auto w-full justify-start py-3 text-left" @click="adding = true; draft.name = search.trim()">
+            <UserPlus class="size-4 shrink-0" /> <span class="min-w-0 truncate">“{{ search.trim() }}” toevoegen als nieuwe klant</span>
+          </button>
+          <span v-else class="text-base-content/60 block p-2 text-sm">Geen klanten gevonden.</span>
+        </li>
       </ul>
     </div>
     <p v-if="error" class="text-error mt-2 text-sm">{{ error }}</p>

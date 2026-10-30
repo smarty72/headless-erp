@@ -5,10 +5,19 @@ import { cors } from 'hono/cors';
 import { env } from './env.js';
 import { dbError } from './errors.js';
 import { registerCustomers } from './routes/customers.js';
+import { registerEmail } from './routes/email.js';
+import { registerEmployees } from './routes/employees.js';
+import { registerAssistant } from './routes/assistant.js';
 import { registerInvoices } from './routes/invoices.js';
 import { registerJobs } from './routes/jobs.js';
 import { registerOnboarding } from './routes/onboarding.js';
+import { registerPaymentLinks } from './routes/payment-links.js';
+import { registerPlanning } from './routes/planning.js';
+import { registerPortal } from './routes/portal.js';
+import { registerPurchases } from './routes/purchases.js';
 import { registerQuotes } from './routes/quotes.js';
+import { registerSettings } from './routes/settings.js';
+import { registerSuppliers } from './routes/suppliers.js';
 import { registerWork } from './routes/work.js';
 import { ErrorBody, TenantParams, Uuid, errors } from './schemas.js';
 
@@ -44,10 +53,13 @@ const Item = z
     stock_quantity: z.number(),
     min_stock: z.number().nullable(),
     attributes: z.record(z.string(), z.unknown()),
+    supplier_id: Uuid.nullable().openapi({ description: 'Voorkeursleverancier' }),
+    supplier_sku: z.string().nullable().openapi({ description: 'Artikelcode bij de leverancier' }),
+    supplier: z.object({ id: Uuid, name: z.string() }).nullable(),
   })
   .openapi('Item');
 const ITEM_COLUMNS =
-  'id, kind, name, brand, sku, unit, purchase_price, sale_price, vat_rate, track_stock, stock_quantity, min_stock, attributes';
+  'id, kind, name, brand, sku, unit, purchase_price, sale_price, vat_rate, track_stock, stock_quantity, min_stock, attributes, supplier_id, supplier_sku, supplier:suppliers(id, name)';
 
 // Prijzen zijn exclusief btw.
 const NewItem = z
@@ -62,6 +74,8 @@ const NewItem = z
     vat_rate: VatRate.default(21),
     track_stock: z.boolean().default(false),
     min_stock: z.number().nonnegative().optional(),
+    supplier_id: Uuid.nullable().optional(),
+    supplier_sku: z.string().nullable().optional(),
     attributes: z.record(z.string(), z.unknown()).optional(),
   })
   .openapi('NewItem');
@@ -118,11 +132,20 @@ export function createApp() {
   app.use('/onboarding', requireUser);
 
   registerOnboarding(app);
+  registerAssistant(app);
   registerCustomers(app);
   registerQuotes(app);
+  registerSuppliers(app);
+  registerPurchases(app);
   registerJobs(app);
   registerWork(app);
   registerInvoices(app);
+  registerPaymentLinks(app);
+  registerSettings(app);
+  registerEmail(app);
+  registerPortal(app);
+  registerPlanning(app);
+  registerEmployees(app);
 
   // Bedrijven waar de gebruiker lid van is.
   app.openapi(
@@ -215,7 +238,7 @@ export function createApp() {
       }
       const { data, error } = await query.order('kind').order('name');
       if (error) dbError(error);
-      return c.json(data as z.infer<typeof Item>[], 200);
+      return c.json(data as unknown as z.infer<typeof Item>[], 200);
     },
   );
 
@@ -239,7 +262,7 @@ export function createApp() {
         .select(ITEM_COLUMNS)
         .single();
       if (error) dbError(error);
-      return c.json(data as z.infer<typeof Item>, 201);
+      return c.json(data as unknown as z.infer<typeof Item>, 201);
     },
   );
 
@@ -268,7 +291,7 @@ export function createApp() {
         .select(ITEM_COLUMNS)
         .single();
       if (error) dbError(error);
-      return c.json(data as z.infer<typeof Item>, 200);
+      return c.json(data as unknown as z.infer<typeof Item>, 200);
     },
   );
 
@@ -288,7 +311,7 @@ export function createApp() {
       const { tenantId, itemId } = c.req.valid('param');
       const { data, error } = await c.var.db.from('items').select(ITEM_COLUMNS).eq('tenant_id', tenantId).eq('id', itemId).single();
       if (error) dbError(error);
-      return c.json(data as z.infer<typeof Item>, 200);
+      return c.json(data as unknown as z.infer<typeof Item>, 200);
     },
   );
 

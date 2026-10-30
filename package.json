@@ -1,0 +1,13 @@
+{
+  "name": "headless-erp",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "postinstall": "npm --prefix api install --include=dev && npm --prefix web install --include=dev && npm run build",
+    "build": "npm --prefix api run build && npm --prefix web run build",
+    "start": "npm --prefix api start"
+  }
+}

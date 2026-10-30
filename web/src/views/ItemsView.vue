@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { ChevronRight, Package, Search, TriangleAlert } from 'lucide-vue-next';
 import type { Item, ItemKind } from '../lib/api';
 import { tapi } from '../lib/tenant';
@@ -10,7 +11,14 @@ import EmptyState from '../components/EmptyState.vue';
 import Fab from '../components/Fab.vue';
 
 const items = ref<Item[]>([]);
-const kind = ref<ItemKind | 'alles'>('alles');
+// De gekozen soort staat in de URL (?soort=arbeid): hij blijft staan na opslaan en wordt voorgesteld bij een nieuw artikel.
+const route = useRoute();
+const router = useRouter();
+const KINDS: ItemKind[] = ['arbeid', 'materiaal', 'overig'];
+const fromUrl = KINDS.find((k) => k === route.query.soort);
+const kind = ref<ItemKind | 'alles'>(fromUrl ?? 'alles');
+watch(kind, (k) => router.replace({ query: k === 'alles' ? {} : { soort: k } }));
+const newItemLink = computed(() => (kind.value === 'alles' ? '/artikelen/nieuw' : `/artikelen/nieuw?soort=${kind.value}`));
 const search = ref('');
 const loading = ref(true);
 const error = ref('');
@@ -55,7 +63,7 @@ const filtered = computed(() => {
 
     <ul v-else-if="filtered.length" class="bg-base-100 rounded-box divide-base-200 divide-y shadow-sm">
       <li v-for="i in filtered" :key="i.id">
-        <RouterLink :to="`/artikelen/${i.id}`" class="flex items-center gap-3 p-4">
+        <RouterLink :to="kind === 'alles' ? `/artikelen/${i.id}` : `/artikelen/${i.id}?soort=${kind}`" class="flex items-center gap-3 p-4">
           <span class="min-w-0 flex-1">
             <span class="block truncate font-medium">{{ [i.brand, i.name].filter(Boolean).join(' ') }}</span>
             <span class="text-base-content/60 flex items-center gap-1 text-sm">
@@ -72,6 +80,6 @@ const filtered = computed(() => {
     </ul>
     <EmptyState v-else :icon="Package" title="Geen artikelen" text="Leg je uurtarieven, materialen en vaste posten vast. Dan heb je ze met één tik op een offerte." />
 
-    <Fab to="/artikelen/nieuw" label="Artikel" />
+    <Fab :to="newItemLink" label="Artikel" />
   </main>
 </template>

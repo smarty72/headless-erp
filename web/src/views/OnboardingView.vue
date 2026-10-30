@@ -220,11 +220,11 @@ async function finish() {
 
       <label class="floating-label">
         <span>Bedrijfsnaam *</span>
-        <input v-model="form.name" class="input input-lg w-full" placeholder="Bedrijfsnaam *" autocomplete="organization" required />
+        <input v-model="form.name" class="input w-full" placeholder="Bedrijfsnaam *" autocomplete="organization" required />
       </label>
       <label class="floating-label">
         <span>Jouw naam</span>
-        <input v-model="form.contact_name" class="input input-lg w-full" placeholder="Jouw naam" autocomplete="name" />
+        <input v-model="form.contact_name" class="input w-full" placeholder="Jouw naam" autocomplete="name" />
       </label>
       <div class="grid gap-4 sm:grid-cols-2">
         <label class="floating-label">
@@ -232,7 +232,7 @@ async function finish() {
           <input
             v-model="form.email"
             type="email"
-            class="input input-lg w-full"
+            class="input w-full"
             :class="{ 'input-error': !emailValid }"
             placeholder="E-mail"
             autocomplete="email"
@@ -240,21 +240,21 @@ async function finish() {
         </label>
         <label class="floating-label">
           <span>Telefoon</span>
-          <input v-model="form.phone" type="tel" class="input input-lg w-full" placeholder="Telefoon" autocomplete="tel" />
+          <input v-model="form.phone" type="tel" class="input w-full" placeholder="Telefoon" autocomplete="tel" />
         </label>
       </div>
       <label class="floating-label">
         <span>Straat en huisnummer</span>
-        <input v-model="form.street" class="input input-lg w-full" placeholder="Straat en huisnummer" autocomplete="street-address" />
+        <input v-model="form.street" class="input w-full" placeholder="Straat en huisnummer" autocomplete="street-address" />
       </label>
       <div class="grid grid-cols-[2fr_3fr] gap-4">
         <label class="floating-label">
           <span>Postcode</span>
-          <input v-model="form.postal_code" class="input input-lg w-full uppercase" placeholder="Postcode" autocomplete="postal-code" />
+          <input v-model="form.postal_code" class="input w-full uppercase" placeholder="Postcode" autocomplete="postal-code" />
         </label>
         <label class="floating-label">
           <span>Plaats</span>
-          <input v-model="form.city" class="input input-lg w-full" placeholder="Plaats" autocomplete="address-level2" />
+          <input v-model="form.city" class="input w-full" placeholder="Plaats" autocomplete="address-level2" />
         </label>
       </div>
     </section>
@@ -268,7 +268,7 @@ async function finish() {
 
       <fieldset class="fieldset">
         <legend class="fieldset-legend text-base">Uurtarief</legend>
-        <label class="input input-lg w-full">
+        <label class="input w-full">
           <span class="text-base-content/60">€</span>
           <input v-model.number="form.hourly_rate" type="number" inputmode="decimal" min="0" step="0.5" class="grow" />
           <span class="text-base-content/60">per uur</span>
@@ -281,8 +281,8 @@ async function finish() {
       <fieldset class="fieldset">
         <legend class="fieldset-legend text-base">Btw op arbeid</legend>
         <div class="join w-full">
-          <input v-model="form.labour_vat_rate" :value="21" type="radio" name="vat" class="join-item btn btn-lg flex-1" aria-label="21%" />
-          <input v-model="form.labour_vat_rate" :value="9" type="radio" name="vat" class="join-item btn btn-lg flex-1" aria-label="9%" />
+          <input v-model="form.labour_vat_rate" :value="21" type="radio" name="vat" class="join-item btn flex-1" aria-label="21%" />
+          <input v-model="form.labour_vat_rate" :value="9" type="radio" name="vat" class="join-item btn flex-1" aria-label="9%" />
         </div>
         <p class="label whitespace-normal">
           <template v-if="ninePercentApplies">
@@ -294,7 +294,7 @@ async function finish() {
 
       <fieldset class="fieldset">
         <legend class="fieldset-legend text-base">Voorrijkosten <span class="font-normal opacity-60">(optioneel)</span></legend>
-        <label class="input input-lg w-full">
+        <label class="input w-full">
           <span class="text-base-content/60">€</span>
           <input v-model.number="form.call_out_fee" type="number" inputmode="decimal" min="0" step="0.5" class="grow" placeholder="0" />
           <span class="text-base-content/60">per keer</span>
@@ -304,7 +304,7 @@ async function finish() {
       <fieldset class="fieldset">
         <legend class="fieldset-legend text-base">Betaaltermijn</legend>
         <div class="join w-full">
-          <input v-for="d in [7, 14, 30]" :key="d" v-model="form.payment_days" :value="d" type="radio" name="days" class="join-item btn btn-lg flex-1 whitespace-nowrap px-2" :aria-label="`${d} dagen`" />
+          <input v-for="d in [7, 14, 30]" :key="d" v-model="form.payment_days" :value="d" type="radio" name="days" class="join-item btn flex-1 whitespace-nowrap px-2" :aria-label="`${d} dagen`" />
         </div>
       </fieldset>
 
@@ -370,13 +370,13 @@ async function finish() {
       class="bg-base-200/90 fixed inset-x-0 bottom-0 border-t border-base-300 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur"
     >
       <div class="mx-auto flex max-w-xl gap-3">
-        <button type="button" class="btn btn-lg btn-ghost" :disabled="saving" @click="back">
+        <button type="button" class="btn btn-ghost" :disabled="saving" @click="back">
           <ArrowLeft class="size-5" /> <span class="hidden sm:inline">Vorige</span>
         </button>
-        <button v-if="step < steps.length - 1" type="button" class="btn btn-lg btn-primary flex-1" :disabled="!canContinue" @click="next">
+        <button v-if="step < steps.length - 1" type="button" class="btn btn-primary flex-1" :disabled="!canContinue" @click="next">
           Volgende <ArrowRight class="size-5" />
         </button>
-        <button v-else type="button" class="btn btn-lg btn-primary flex-1" :disabled="saving" @click="finish">
+        <button v-else type="button" class="btn btn-primary flex-1" :disabled="saving" @click="finish">
           <span v-if="saving" class="loading loading-spinner" />
           <Check v-else class="size-5" /> Aan de slag
         </button>

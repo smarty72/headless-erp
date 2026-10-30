@@ -8,7 +8,6 @@ import PageHeader from '../components/PageHeader.vue';
 import StatusBadge from '../components/StatusBadge.vue';
 import ErrorAlert from '../components/ErrorAlert.vue';
 import EmptyState from '../components/EmptyState.vue';
-import Fab from '../components/Fab.vue';
 
 const jobs = ref<JobSummary[]>([]);
 const filter = ref<'open' | 'gefactureerd' | 'geannuleerd'>('open');
@@ -18,7 +17,7 @@ const error = ref('');
 async function load() {
   loading.value = true;
   try {
-    jobs.value = await tapi<JobSummary[]>(`/jobs?status=${filter.value}`);
+    jobs.value = await tapi<JobSummary[]>(`/projects?status=${filter.value}`);
   } catch (e) {
     error.value = (e as Error).message;
   } finally {
@@ -37,7 +36,7 @@ const filters = [
 
 <template>
   <main class="mx-auto flex min-h-dvh max-w-3xl flex-col px-4 pt-4 pb-28 sm:px-6 sm:pt-8">
-    <PageHeader title="Opdrachten" />
+    <PageHeader title="Projecten" />
     <div class="mb-4 flex gap-2 overflow-x-auto">
       <button v-for="f in filters" :key="f.key" class="btn btn-sm rounded-full" :class="filter === f.key ? 'btn-neutral' : 'btn-ghost bg-base-100'" @click="filter = f.key">{{ f.label }}</button>
     </div>
@@ -46,7 +45,7 @@ const filters = [
 
     <ul v-else-if="jobs.length" class="bg-base-100 rounded-box divide-base-200 divide-y shadow-sm">
       <li v-for="j in jobs" :key="j.id">
-        <RouterLink :to="`/opdrachten/${j.id}`" class="flex items-center gap-3 p-4">
+        <RouterLink :to="`/projecten/${j.id}`" class="flex items-center gap-3 p-4">
           <span class="min-w-0 flex-1">
             <span class="block truncate font-medium">{{ j.title }}</span>
             <span class="text-base-content/60 block truncate text-sm">{{ j.customer.name }}<template v-if="j.starts_on"> · {{ shortDate(j.starts_on) }}</template></span>
@@ -56,8 +55,7 @@ const filters = [
         </RouterLink>
       </li>
     </ul>
-    <EmptyState v-else :icon="ClipboardList" title="Geen opdrachten" text="Een opdracht ontstaat uit een geaccepteerde offerte, of je start hem direct als regiewerk." />
+    <EmptyState v-else :icon="ClipboardList" title="Geen projecten" text="Een project ontstaat wanneer je een offerte met arbeidsregels bevestigt." />
 
-    <Fab to="/opdrachten/nieuw" label="Opdracht" />
   </main>
 </template>

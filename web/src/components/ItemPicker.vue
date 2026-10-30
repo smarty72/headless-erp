@@ -1,11 +1,15 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { Search } from 'lucide-vue-next';
+import { useRoute, useRouter } from 'vue-router';
+import { Plus, Search } from 'lucide-vue-next';
 import type { Item, ItemKind } from '../lib/api';
 import { tapi } from '../lib/tenant';
 import { euro } from '../lib/format';
 
 // Artikel kiezen in een bottom sheet. open(kinds) toont alleen die soorten.
+const props = defineProps<{ purchase?: boolean }>();
+const route = useRoute();
+const router = useRouter();
 const emit = defineEmits<{ pick: [item: Item] }>();
 const dialog = ref<HTMLDialogElement | null>(null);
 const items = ref<Item[]>([]);
@@ -28,6 +32,11 @@ async function open(only?: ItemKind[]) {
 }
 defineExpose({ open });
 
+function addItem() {
+  const kind = props.purchase ? 'materiaal' : kinds.value?.length === 1 ? kinds.value[0] : 'materiaal';
+  void router.push({ path: '/artikelen/nieuw', query: { soort: kind, terug: route.fullPath } });
+}
+
 const kindLabel: Record<ItemKind, string> = { arbeid: 'Arbeid', materiaal: 'Materiaal', overig: 'Overig' };
 const filtered = computed(() => {
   const q = search.value.trim().toLowerCase();
@@ -48,7 +57,10 @@ function pick(item: Item) {
   <dialog ref="dialog" class="modal modal-bottom sm:modal-middle">
     <div class="modal-box flex max-h-[85dvh] flex-col p-0">
       <div class="p-4 pb-2">
-        <h2 class="mb-3 text-lg font-bold">Kies een artikel</h2>
+        <div class="mb-3 flex items-center justify-between gap-3">
+          <h2 class="text-lg font-bold">Kies een artikel</h2>
+          <button type="button" class="btn btn-primary btn-sm" @click="addItem"><Plus class="size-4" /> Nieuw artikel</button>
+        </div>
         <label class="input w-full">
           <Search class="size-4 opacity-50" />
           <input v-model="search" type="search" placeholder="Zoek op naam, merk of code" />
@@ -64,7 +76,7 @@ function pick(item: Item) {
                 {{ kindLabel[i.kind] }}<template v-if="i.track_stock"> · voorraad {{ i.stock_quantity }}</template>
               </span>
             </span>
-            <span class="text-sm whitespace-nowrap">{{ euro(i.sale_price) }} / {{ i.unit }}</span>
+            <span class="text-sm whitespace-nowrap">{{ euro(props.purchase ? i.purchase_price : i.sale_price) }} / {{ i.unit }}</span>
           </button>
         </li>
         <li v-if="!loading && !filtered.length" class="text-base-content/60 p-4 text-sm">

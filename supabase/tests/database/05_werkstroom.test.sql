@@ -42,7 +42,7 @@ select is((select valid_until from public.quotes), current_date + 30, 'Standaard
 select throws_ok($$update public.quote_lines set unit_price = 1$$,
   '23514', null, 'Regels van een verstuurde offerte liggen vast');
 
-insert into ids select 'j', (public.accept_quote((select v from ids where k = 't'), (select v from ids where k = 'q'))).id;
+insert into ids select 'j', (public.accept_quote((select v from ids where k = 't'), (select v from ids where k = 'q')) ->> 'project_id')::uuid;
 select results_eq($$select status from public.quotes$$, array['geaccepteerd'], 'Offerte is geaccepteerd');
 select results_eq($$select title, site_address->>'street', quote_id = (select v from ids where k = 'q') from public.jobs$$,
   $$values ('Kozijnen buiten', 'Kerkstraat 3', true)$$, 'Opdracht krijgt titel, werkadres en offerte mee');
@@ -76,7 +76,7 @@ select results_eq(
   $$select description, quantity, unit_price, vat_rate from public.invoice_lines order by position$$,
   $$values ('Schilderwerk kozijnen', 16.000::numeric(12,3), 60.00::numeric(12,2), 9.00::numeric(4,2)),
            ('Verf', 3.000, 18.95, 21.00),
-           ('Uurtarief schilder', 1.500, 60.00, 9.00),
+           (E'Uurtarief schilder\nMeerwerk dakkapel', 1.500, 60.00, 9.00),
            ('Sikkens Rubbol', 2.000, 18.95, 21.00)$$,
   'Factuur = offerteregels + factureerbare uren + materiaal');
 select is((select count(*)::int from public.time_entries where billable and invoice_line_id is null), 0,

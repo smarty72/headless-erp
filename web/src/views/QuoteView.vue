@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { Check, ClipboardList, Eye, PenLine, Printer, Send, ThumbsDown, ThumbsUp, Trash2 } from 'lucide-vue-next';
+import { Check, ClipboardList, Eye, Mail, PenLine, Printer, Receipt, Send, ThumbsDown, ThumbsUp, Trash2 } from 'lucide-vue-next';
 import type { Customer, Line, Quote } from '../lib/api';
 import { tapi } from '../lib/tenant';
-import { date, lineTotals } from '../lib/format';
+import { date, inDays, lineTotals } from '../lib/format';
 import { loadCurrentTenant, state } from '../lib/session';
 import PageHeader from '../components/PageHeader.vue';
 import StatusBadge from '../components/StatusBadge.vue';
@@ -12,6 +12,7 @@ import ErrorAlert from '../components/ErrorAlert.vue';
 import CustomerPicker from '../components/CustomerPicker.vue';
 import LinesEditor from '../components/LinesEditor.vue';
 import PrintDocument from '../components/PrintDocument.vue';
+import EmailDialog from '../components/EmailDialog.vue';
 
 // Eén scherm voor nieuw, bewerken (concept) en bekijken (verstuurd en verder).
 const props = defineProps<{ id?: string }>();
@@ -38,8 +39,19 @@ async function load() {
       const q = await tapi<Quote>(`/quotes/${props.id}`);
       fill(q);
       customer.value = await tapi<Customer>(`/customers/${q.customer.id}`);
-    } else if (route.query.klant) {
-      customer.value = await tapi<Customer>(`/customers/${route.query.klant}`);
+    } else {
+      // Nieuwe offerte: geldig tot volgens de instelling (Verkoop).
+      if (!form.valid_until) form.valid_until = inDays(state.settings.verkoop.quote_valid_days);
+      if (typeof route.query.titel === 'string') form.title = route.query.titel;
+      if (typeof route.query.kopieer === 'string') {
+        const source = await tapi<Quote>(`/quotes/${route.query.kopieer}`);
+        customer.value = await tapi<Customer>(`/customers/${source.customer.id}`);
+        form.title = source.title ?? '';
+        form.notes = source.notes ?? '';
+        form.lines = source.lines.map(({ id: _id, ...line }) => ({ ...line }));
+      } else if (route.query.klant) {
+        customer.value = await tapi<Customer>(`/customers/${route.query.klant}`);
+      }
     }
   } catch (e) {
     error.value = (e as Error).message;
@@ -92,8 +104,20 @@ const send = () =>
 const accept = () =>
   run('accept', async () => {
     if (quote.value?.status === 'concept') await tapi(`/quotes/${props.id}`, { method: 'PATCH', json: body() });
-    const { job_id } = await tapi<{ job_id: string }>(`/quotes/${props.id}/accept`, { method: 'POST', json: {} });
-    await router.push(`/opdrachten/${job_id}`);
+    const { project_id } = await tapi<{ project_id: string | null }>(`/quotes/${props.id}/accept`, { method: 'POST', json: {} });
+    await router.push(project_id ? `/projecten/${project_id}` : `/offertes/${props.id}`);
+  });
+
+const makeInvoice = () =>
+  run('invoice', async () => {
+    const { invoice_id } = await tapi<{ invoice_id: string }>(`/quotes/${props.id}/invoice`, { method: 'POST' });
+    await router.push(`/facturen/${invoice_id}`);
+  });
+
+const reopen = () =>
+  run('reopen', async () => {
+    fill(await tapi<Quote>(`/quotes/${props.id}/reopen`, { method: 'POST' }));
+    preview.value = false;
   });
 
 const decline = () =>
@@ -109,13 +133,14 @@ const remove = () =>
   });
 
 const shownTotals = computed(() => (editable.value || !quote.value ? lineTotals(form.lines) : quote.value));
-const canSave = computed(() => !!customer.value && form.lines.every((l) => l.description.trim() && Number(l.quantity) > 0));
+const canSave = computed(() => !!customer.value && form.lines.every((l) => l.description.trim() && (l.is_note || Number(l.quantity) > 0)));
 const print = () => window.print();
+const mail = ref<InstanceType<typeof EmailDialog> | null>(null);
 </script>
 
 <template>
   <main class="mx-auto flex min-h-dvh max-w-3xl flex-col px-4 pt-4 pb-32 sm:px-6 sm:pt-8">
-    <PageHeader :title="quote?.number ?? (id ? 'Conceptofferte' : 'Nieuwe offerte')" :subtitle="quote ? `Offerte voor ${quote.customer.name}` : undefined" back="/offertes">
+    <PageHeader :title="quote?.number ?? (id ? 'Conceptofferte' : 'Nieuwe offerte')" :subtitle="quote ? `${quote.status === 'geaccepteerd' ? 'Order' : 'Offerte'} voor ${quote.customer.name}` : undefined" back="/offertes">
       <StatusBadge v-if="quote" type="quote" :status="quote.status" />
     </PageHeader>
     <ErrorAlert :message="error" />
@@ -128,11 +153,11 @@ const print = () => window.print();
       </section>
       <label class="floating-label">
         <span>Omschrijving van het werk</span>
-        <input v-model="form.title" class="input input-lg w-full" placeholder="Bijv. Buitenschilderwerk kozijnen" />
+        <input v-model="form.title" class="input w-full" placeholder="Bijv. Buitenschilderwerk kozijnen" />
       </label>
       <section>
         <h2 class="text-base-content/70 mb-2 text-sm font-semibold">Regels</h2>
-        <LinesEditor v-model="form.lines" />
+        <LinesEditor v-model="form.lines" notes />
       </section>
       <label class="floating-label">
         <span>Toelichting voor de klant</span>
@@ -161,44 +186,56 @@ const print = () => window.print();
       ]"
     />
 
-    <RouterLink v-if="quote?.job_id" :to="`/opdrachten/${quote.job_id}`" class="btn btn-soft btn-primary no-print mt-4">
-      <ClipboardList class="size-4" /> Naar de opdracht
+    <RouterLink v-if="quote?.project_id" :to="`/projecten/${quote.project_id}`" class="btn btn-soft btn-primary no-print mt-4">
+      <ClipboardList class="size-4" /> Naar het project
     </RouterLink>
 
     <!-- Acties onderin -->
-    <div class="no-print bg-base-200/95 border-base-300 fixed inset-x-0 bottom-0 border-t px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
+    <div class="no-print action-bar">
       <div class="mx-auto flex max-w-3xl flex-wrap gap-2">
         <template v-if="!id">
-          <button class="btn btn-primary btn-lg flex-1" :disabled="!canSave || !!busy" @click="save">
+          <button class="btn btn-primary flex-1" :disabled="!canSave || !!busy" @click="save">
             <span v-if="busy === 'save'" class="loading loading-spinner" /><Check v-else class="size-5" /> Opslaan
           </button>
         </template>
         <template v-else-if="quote?.status === 'concept'">
-          <button class="btn btn-ghost btn-square btn-lg" :aria-label="preview ? 'Bewerken' : 'Voorbeeld'" @click="preview = !preview">
+          <button class="btn btn-ghost btn-square" :aria-label="preview ? 'Bewerken' : 'Voorbeeld'" @click="preview = !preview">
             <PenLine v-if="preview" class="size-5" /><Eye v-else class="size-5" />
           </button>
-          <button class="btn btn-lg" :disabled="!canSave || !!busy" @click="save">
+          <button class="btn" :disabled="!canSave || !!busy" @click="save">
             <span v-if="busy === 'save'" class="loading loading-spinner" /> Opslaan
           </button>
-          <button class="btn btn-primary btn-lg flex-1" :disabled="!canSave || !form.lines.length || !!busy" @click="send">
-            <span v-if="busy === 'send'" class="loading loading-spinner" /><Send v-else class="size-5" /> Versturen
+          <button class="btn btn-primary flex-1" :disabled="!canSave || !form.lines.length || !!busy" @click="send">
+            <span v-if="busy === 'send'" class="loading loading-spinner" /><Send v-else class="size-5" /> {{ quote?.number ? 'Opnieuw versturen' : 'Versturen' }}
           </button>
         </template>
         <template v-else-if="quote?.status === 'verzonden'">
-          <button class="btn btn-ghost btn-square btn-lg" aria-label="Afdrukken" @click="print"><Printer class="size-5" /></button>
-          <button class="btn btn-lg" :disabled="!!busy" @click="decline"><ThumbsDown class="size-5" /> Afgewezen</button>
-          <button class="btn btn-primary btn-lg flex-1" :disabled="!!busy" @click="accept">
+          <button class="btn btn-ghost btn-square" aria-label="Afdrukken" @click="print"><Printer class="size-5" /></button>
+          <button class="btn btn-ghost btn-square" aria-label="Offerte mailen" title="Mailen" @click="mail?.open()"><Mail class="size-5" /></button>
+          <button class="btn btn-ghost btn-square" aria-label="Offerte aanpassen" title="Aanpassen" :disabled="!!busy" @click="reopen">
+            <span v-if="busy === 'reopen'" class="loading loading-spinner" /><PenLine v-else class="size-5" />
+          </button>
+          <button class="btn" :disabled="!!busy" @click="decline"><ThumbsDown class="size-5" /> Afgewezen</button>
+          <button class="btn btn-primary flex-1" :disabled="!!busy" @click="accept">
             <span v-if="busy === 'accept'" class="loading loading-spinner" /><ThumbsUp v-else class="size-5" /> Akkoord
           </button>
         </template>
+        <template v-else-if="quote?.status === 'geaccepteerd'">
+          <button class="btn btn-primary flex-1" :disabled="!!busy" @click="makeInvoice">
+            <span v-if="busy === 'invoice'" class="loading loading-spinner" /><Receipt v-else class="size-5" /> Factuur maken
+          </button>
+          <button class="btn" @click="print"><Printer class="size-5" /> Afdrukken of PDF</button>
+        </template>
         <template v-else-if="quote">
-          <button class="btn btn-lg flex-1" @click="print"><Printer class="size-5" /> Afdrukken of PDF</button>
+          <button class="btn flex-1" @click="print"><Printer class="size-5" /> Afdrukken of PDF</button>
+          <button class="btn" aria-label="Offerte mailen" @click="mail?.open()"><Mail class="size-5" /> Mailen</button>
         </template>
       </div>
       <div v-if="quote?.status === 'concept'" class="mx-auto mt-1 flex max-w-3xl justify-between">
-        <button class="btn btn-ghost btn-xs text-error" @click="remove"><Trash2 class="size-3" /> Verwijderen</button>
-        <button class="btn btn-ghost btn-xs" :disabled="!canSave || !form.lines.length || !!busy" @click="accept">Klant is al akkoord</button>
+        <button v-if="!quote.number" class="btn btn-ghost btn-xs text-error" @click="remove"><Trash2 class="size-3" /> Verwijderen</button>
+        <button class="btn btn-ghost btn-xs ml-auto" :disabled="!canSave || !form.lines.length || !!busy" @click="accept">Klant is al akkoord</button>
       </div>
     </div>
+    <EmailDialog v-if="id" ref="mail" kind="offerte" :doc-id="id" />
   </main>
 </template>
