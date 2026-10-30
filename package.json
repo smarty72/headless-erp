@@ -2,7 +2,7 @@
   "name": "headless-erp",
   "private": true,
   "engines": {
-    "node": ">=22"
+    "node": "22"
   },
   "scripts": {
     "dev": "node scripts/dev.mjs",
